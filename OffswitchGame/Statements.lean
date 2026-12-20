@@ -1,4 +1,5 @@
-import Mathlib
+import Mathlib.Probability.Distributions.Gaussian.Real
+
 noncomputable section
 
 namespace OffSwitchGame

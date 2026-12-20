@@ -1,3 +1,11 @@
-# Lean formalisation of The Off-Switch Game
+# Lean formalisation of the Off-Switch Game
 
-A Lean formalisation of [Hadfield-Menell, Dylan, Anca Dragan, Pieter Abbeel, and Stuart Russell. 2017. ‘The Off-Switch Game’](https://doi.org/10.48550/arXiv.1611.08219). The theorem statements (`Statements.lean`) are manually written and checked, but the proofs are written by Claude code.
+A Lean formalisation of the main theorems in [Hadfield-Menell, Dylan, Anca Dragan, Pieter Abbeel, and Stuart Russell. 2017. ‘The Off-Switch Game’](https://doi.org/10.48550/arXiv.1611.08219). The theorem statements (`Statements.lean`) are manually written and checked, but the proofs (`Proofs.lean`) are written by Claude Code.
+
+This is a small exercise in agent-assisted formal verification of mathematical results relevant for AI safety. Some reflections:
+
+- I tried to minimise trust in the coding agent, as a best practice for safety-relevant research. I made sure that it never edited `Statements.lean`, and approved its actions manually. An even more careful approach would have involved `lake comparator`.
+- Despite this, Claude caught several mistakes in my theorem statements, usually ones that made the theorems unprovable (like missing assumptions), but occasionally ones that made the statements vacuously true. In these cases, the agent was nice and alerted me, but a misaligned model could have silently proven these misformalised statements, giving false confidence in the truth of the intended statement.
+- Writing down the formal statements was surprisingly easy (apart from the mistakes just mentioned). Working with measure theory and integration in Mathlib is a chore when writing the proofs by hand, but quite straightforward when only writing theorem statements.
+- When reading and writing theorem statements in Mathlib, we need to be aware of "junk values", such as `1 / 0 = 0`, `𝔼[X] = 0` when `X` is not integrable, etc. This mainly makes theorems harder to prove (e.g. we can write down the statement `∀ X Y, 𝔼[X + Y] = 𝔼[X] + 𝔼[Y]`, but we can only prove `∀ X Y, Integrable X → Integrable Y → 𝔼[X + Y] = 𝔼[X] + 𝔼[Y]`), which is usually harmless. But we can imagine more dangerous situations. For example, a theorem with conclusion `𝔼[X] = 0` could have an unintended proof if there are mistakes in the premises that imply that `X` is not integrable.
+- Formalising the paper made me understand it better. On my first reading, I assumed that Theorem 2 only referred to the "noisily rational" human policy (the Boltzmann distribution), but with the help of Claude I understood that it holds for any policy π, as long as it is differentiable with integrable derivative.

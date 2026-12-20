@@ -111,18 +111,36 @@ theorem certainRobotZeroIffRational : CertainRobotZeroIffRational (Ω := Ω) := 
 
 /-! ### Stein's lemma for real Gaussians -/
 
-/-- **Stein's lemma**: if `X ~ N(μ, v)` and `f` is bounded with a bounded, continuous
-    derivative `f'`, then `𝔼[f(X) X] = μ 𝔼[f(X)] + v 𝔼[f'(X)]`. -/
-theorem integral_mul_id_gaussianReal {f f' : ℝ → ℝ} {C C' : ℝ} (μ : ℝ) (v : NNReal)
-    (hf : ∀ x, HasDerivAt f (f' x) x) (hf' : Continuous f')
-    (hfC : ∀ x, |f x| ≤ C) (hf'C : ∀ x, |f' x| ≤ C') :
+/-- The Gaussian density is bounded by its value at the mean. -/
+lemma gaussianPDFReal_le (μ : ℝ) (v : NNReal) (x : ℝ) :
+    gaussianPDFReal μ v x ≤ (√(2 * Real.pi * v))⁻¹ := by
+  rw [gaussianPDFReal_def]
+  refine mul_le_of_le_one_right (by positivity) (Real.exp_le_one_iff.2 ?_)
+  exact div_nonpos_of_nonpos_of_nonneg (neg_nonpos.2 (sq_nonneg _)) (by positivity)
+
+/-- A measurable, Lebesgue-integrable function is integrable against any Gaussian. -/
+lemma integrable_gaussianReal_of_integrable {h : ℝ → ℝ} (μ : ℝ) (v : NNReal)
+    (hm : Measurable h) (hi : Integrable h) : Integrable h (gaussianReal μ v) := by
+  rcases eq_or_ne v 0 with rfl | hv
+  · rw [gaussianReal_zero_var]
+    exact integrable_dirac' hm.stronglyMeasurable (by simp)
+  rw [gaussianReal_of_var_ne_zero _ hv, integrable_withDensity_iff_integrable_smul'
+    (measurable_gaussianPDF _ _) (ae_of_all _ fun _ => gaussianPDF_lt_top)]
+  simp only [toReal_gaussianPDF, smul_eq_mul]
+  refine hi.bdd_mul (c := (√(2 * Real.pi * v))⁻¹) (measurable_gaussianPDFReal μ v).aestronglyMeasurable (ae_of_all _ fun x => ?_)
+  rw [Real.norm_eq_abs, abs_of_nonneg (gaussianPDFReal_nonneg μ v x)]
+  exact gaussianPDFReal_le μ v x
+
+/-- **Stein's lemma**: if `X ~ N(μ, v)` and `f` is bounded and differentiable with
+    `𝔼|f'(X)| < ∞`, then `𝔼[f(X) X] = μ 𝔼[f(X)] + v 𝔼[f'(X)]`. -/
+theorem integral_mul_id_gaussianReal {f f' : ℝ → ℝ} {C : ℝ} (μ : ℝ) (v : NNReal)
+    (hf : ∀ x, HasDerivAt f (f' x) x) (hfC : ∀ x, |f x| ≤ C)
+    (hf'i : Integrable f' (gaussianReal μ v)) :
     ∫ x, f x * x ∂gaussianReal μ v
       = μ * ∫ x, f x ∂gaussianReal μ v + v * ∫ x, f' x ∂gaussianReal μ v := by
   have hfc : Continuous f := continuous_iff_continuousAt.2 fun x => (hf x).continuousAt
   have hfi : Integrable f (gaussianReal μ v) :=
     (integrable_const C).mono' hfc.aestronglyMeasurable (ae_of_all _ hfC)
-  have hf'i : Integrable f' (gaussianReal μ v) :=
-    (integrable_const C').mono' hf'.aestronglyMeasurable (ae_of_all _ hf'C)
   have hid : Integrable (fun x => x) (gaussianReal μ v) :=
     memLp_one_iff_integrable.1 (memLp_id_gaussianReal' 1 (by simp))
   have hfx : Integrable (fun x => f x * x) (gaussianReal μ v) :=
@@ -173,7 +191,114 @@ theorem integral_mul_id_gaussianReal {f f' : ℝ → ℝ} {C C' : ℝ} (μ : ℝ
         simp only [mul_comm (f' _), neg_mul, mul_neg, neg_neg]
 
 
-/-! ### Noisily rational humans with Gaussian beliefs -/
+/-! ### Difference policies with Gaussian beliefs -/
+
+section DifferencePolicy
+
+variable (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (g : ℝ → unitInterval)
+
+/-- The expected probability of acting, as an integral against the Gaussian. -/
+lemma integral_differencePolicy (hD : gaussianUtilities U μ ν) (hg : IntegrableDeriv (g ·)) :
+    𝔼[fun ω => (differencePolicy g (U ω)).val] = ∫ x, (g x : ℝ) ∂gaussianReal μ ν :=
+  hD.1.integral_comp (f := fun x => (g x : ℝ)) hg.1.continuous.aestronglyMeasurable
+
+/-- The probability of correction lies in `[0, 1]`; in particular it is nonnegative. -/
+lemma ℙCorrects_nonneg (hD : gaussianUtilities U μ ν) (hg : IntegrableDeriv (g ·)) :
+    0 ≤ ℙCorrects U (differencePolicy g) := by
+  have hgi : Integrable (fun x => (g x : ℝ)) (gaussianReal μ ν) :=
+    (integrable_const (1 : ℝ)).mono' hg.1.continuous.aestronglyMeasurable
+      (ae_of_all _ fun x => by
+        rw [Real.norm_eq_abs, abs_of_nonneg (g x).2.1]; exact (g x).2.2)
+  have h0 : 0 ≤ ∫ x, (g x : ℝ) ∂gaussianReal μ ν := integral_nonneg fun x => (g x).2.1
+  have h1 : ∫ x, (g x : ℝ) ∂gaussianReal μ ν ≤ 1 := by
+    calc ∫ x, (g x : ℝ) ∂gaussianReal μ ν ≤ ∫ _, (1 : ℝ) ∂gaussianReal μ ν :=
+          integral_mono hgi (integrable_const 1) fun x => (g x).2.2
+      _ = 1 := by simp
+  cases h : preferredRobotAction U <;>
+    simp only [ℙCorrects, h, integral_differencePolicy U μ ν g hD hg] <;> linarith
+
+/-- Theorem 2, part 1. -/
+theorem gaussianUtilitiesIncentiveDecomposition :
+    GaussianUtilitiesIncentiveDecomposition U μ ν g := by
+  intro hU hg
+  obtain ⟨hD, hS⟩ := hU
+  dsimp only
+  set G : ℝ → ℝ := fun x => (g x : ℝ) with hGdef
+  set D : Ω → ℝ := fun ω => U ω .Act - U ω .Shutdown with hDdef
+  have hD : HasLaw D (gaussianReal μ ν) := hD
+  have hGc : Continuous G := hg.1.continuous
+  have hGC : ∀ x, |G x| ≤ 1 := fun x => abs_le.2 ⟨by linarith [(g x).2.1], (g x).2.2⟩
+  have hstein := integral_mul_id_gaussianReal μ ν (fun x => (hg.1 x).hasDerivAt) hGC
+    (integrable_gaussianReal_of_integrable μ ν (measurable_deriv G) hg.2)
+  -- Expectations over `Ω` as integrals against the Gaussian.
+  have hid : Integrable (fun x => x) (gaussianReal μ ν) :=
+    memLp_one_iff_integrable.1 (memLp_id_gaussianReal' 1 (by simp))
+  have hDint : Integrable D := hD.integrable hid
+  have hED : 𝔼[D] = μ := by rw [hD.integral_eq]; simp
+  have hEp : 𝔼[fun ω => (differencePolicy g (U ω)).val] = ∫ x, G x ∂gaussianReal μ ν :=
+    hD.integral_comp (f := G) hGc.aestronglyMeasurable
+  have hEp' : 𝔼[differencePolicy' g ∘ U] = ∫ x, deriv G x ∂gaussianReal μ ν :=
+    hD.integral_comp (f := deriv G) (measurable_deriv G).aestronglyMeasurable
+  have hsD : Integrable (fun ω => G (D ω) * D ω) :=
+    hD.integrable_comp (f := fun x => G x * x)
+      (hid.bdd_mul hGc.aestronglyMeasurable (ae_of_all _ hGC))
+  have hEsD : 𝔼[fun ω => G (D ω) * D ω] = ∫ x, G x * x ∂gaussianReal μ ν :=
+    hD.integral_comp (f := fun x => G x * x) (by fun_prop)
+  -- The three expected utilities.
+  have hAct : expectedUtility U (differencePolicy g) (.Choose .Act)
+      = μ + 𝔼[fun ω => U ω .Shutdown] := by
+    rw [expectedUtility, ← hED, ← integral_add hDint hS]
+    congr 1; ext ω; simp [hDdef]
+  have hShutdown : expectedUtility U (differencePolicy g) (.Choose .Shutdown)
+      = 𝔼[fun ω => U ω .Shutdown] := by
+    rw [expectedUtility]
+  have hDefer : expectedUtility U (differencePolicy g) .Defer
+      = ∫ x, G x * x ∂gaussianReal μ ν + 𝔼[fun ω => U ω .Shutdown] := by
+    rw [expectedUtility, ← hEsD, ← integral_add hsD hS]
+    congr 1; ext ω
+    show G (D ω) * U ω .Act + (1 - G (D ω)) * U ω .Shutdown = _
+    simp only [hDdef]
+    ring
+  have hpref : preferredRobotAction U = if 0 ≤ μ then .Act else .Shutdown := by
+    unfold preferredRobotAction
+    rw [← expectedUtility, ← expectedUtility, hAct, hShutdown]
+    simp only [ge_iff_le, le_add_iff_nonneg_left]
+  rw [incentiveToDefer, hAct, hShutdown, hDefer, hstein, hEp']
+  rcases le_or_gt 0 μ with h | h
+  · simp only [ℙCorrects, hpref, h, ↓reduceIte, hEp, abs_of_nonneg h]
+    rw [max_eq_left (by linarith)]
+    ring
+  · simp only [ℙCorrects, hpref, not_le.2 h, ↓reduceIte, hEp, abs_of_neg h]
+    rw [max_eq_right (by linarith)]
+    ring
+
+/-- Theorem 2, part 2. -/
+theorem gaussianUtilitiesDeferOptimalIff : GaussianUtilitiesDeferOptimalIff U μ ν g := by
+  intro hU hν hg
+  dsimp only
+  have h1 := gaussianUtilitiesIncentiveDecomposition U μ ν g hU hg
+  dsimp only at h1
+  have hν' : (0 : ℝ) < ν := hν
+  rw [h1, NNReal.val_eq_coe, gt_iff_lt, sub_pos, div_mul_eq_mul_div, div_lt_iff₀ hν',
+    mul_comm _ (ν : ℝ)]
+
+/-- Theorem 2, part 3. -/
+theorem gaussianUtilitiesNegativeGradientNegativeIncentive :
+    GaussianUtilitiesNegativeGradientNegativeIncentive U μ ν g := by
+  intro hU hν hg
+  dsimp only
+  intro hneg
+  have h1 := gaussianUtilitiesIncentiveDecomposition U μ ν g hU hg
+  dsimp only at h1
+  have hν' : (0 : ℝ) < ν := hν
+  have hC := ℙCorrects_nonneg U μ ν g hU hg
+  rw [h1]
+  nlinarith [abs_nonneg μ, mul_nonneg (abs_nonneg μ) hC]
+
+end DifferencePolicy
+
+
+/-! ### Example: noisily rational humans -/
 
 /-- The sigmoid with temperature `β`, as a function of the utility difference. -/
 def sigmoid (β x : ℝ) : ℝ := 1 / (1 + Real.exp (-x / β))
@@ -193,99 +318,64 @@ lemma hasDerivAt_sigmoid {β : ℝ} (hβ : β ≠ 0) (x : ℝ) :
   field_simp
   ring
 
-lemma continuous_sigmoid (β : ℝ) : Continuous (sigmoid β) :=
-  continuous_const.div (continuous_const.add (Real.continuous_exp.comp (continuous_neg.div_const β)))
-    fun x => (by positivity : (0 : ℝ) < 1 + Real.exp (-x / β)).ne'
-
-lemma continuous_sigmoid' (β : ℝ) : Continuous (sigmoid' β) :=
-  ((Real.continuous_exp.comp (continuous_neg.div_const β)).mul
-    ((continuous_sigmoid β).pow 2)).div_const β
-
-lemma abs_sigmoid_le_one (β x : ℝ) : |sigmoid β x| ≤ 1 := by
+/-- `sigmoid' β` is an even function. -/
+lemma sigmoid'_neg (β x : ℝ) : sigmoid' β (-x) = sigmoid' β x := by
   have he := Real.exp_pos (-x / β)
-  unfold sigmoid
-  rw [abs_of_pos (by positivity), div_le_one (by positivity)]
-  linarith
+  simp only [sigmoid', sigmoid]
+  rw [show -(-x) / β = -(-x / β) by ring, Real.exp_neg]
+  rcases eq_or_ne β 0 with rfl | hβ
+  · simp
+  field_simp
+  ring
 
-lemma abs_sigmoid'_le {β : ℝ} (hβ : 0 < β) (x : ℝ) : |sigmoid' β x| ≤ 1 / β := by
+/-- Flipping the sign of the temperature flips the sign of the derivative. -/
+lemma sigmoid'_neg_temp (β x : ℝ) : sigmoid' (-β) x = -sigmoid' β x := by
   have he := Real.exp_pos (-x / β)
-  unfold sigmoid' sigmoid
-  rw [abs_of_nonneg (by positivity)]
-  apply div_le_div_of_nonneg_right _ hβ.le
-  rw [div_pow, one_pow, mul_one_div, div_le_one (by positivity)]
-  nlinarith
+  simp only [sigmoid', sigmoid]
+  rw [show -x / -β = -(-x / β) from div_neg _, Real.exp_neg]
+  rcases eq_or_ne β 0 with rfl | hβ
+  · simp
+  field_simp
+  ring
 
-/-- Theorem 2, part 1. -/
-theorem gaussianUtilitiesIncentive (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (β : ℝ) :
-    GaussianUtilitiesIncentiveDecomposition U μ ν β := by
-  intro hD hS hβ
-  dsimp only
-  set D : Ω → ℝ := fun ω => U ω .Act - U ω .Shutdown with hDdef
-  have hD : HasLaw D (gaussianReal μ ν) := hD
-  have hsc := continuous_sigmoid β
-  have hstein := integral_mul_id_gaussianReal μ ν (hasDerivAt_sigmoid hβ.ne')
-    (continuous_sigmoid' β) (abs_sigmoid_le_one β) (abs_sigmoid'_le hβ)
-  -- Expectations over `Ω` as integrals against the Gaussian.
-  have hid : Integrable (fun x => x) (gaussianReal μ ν) :=
-    memLp_one_iff_integrable.1 (memLp_id_gaussianReal' 1 (by simp))
-  have hDint : Integrable D := hD.integrable hid
-  have hED : 𝔼[D] = μ := by rw [hD.integral_eq]; simp
-  have hEp : 𝔼[fun ω => (noisilyRationalPolicy β (U ω)).val] = ∫ x, sigmoid β x ∂gaussianReal μ ν :=
-    hD.integral_comp (f := sigmoid β) hsc.aestronglyMeasurable
-  have hEp' : 𝔼[noisilyRationalPolicy.p' β ∘ U] = ∫ x, sigmoid' β x ∂gaussianReal μ ν :=
-    hD.integral_comp (f := sigmoid' β) (continuous_sigmoid' β).aestronglyMeasurable
-  have hsD : Integrable (fun ω => sigmoid β (D ω) * D ω) :=
-    hD.integrable_comp (f := fun x => sigmoid β x * x)
-      (hid.bdd_mul hsc.aestronglyMeasurable (ae_of_all _ (abs_sigmoid_le_one β)))
-  have hEsD : 𝔼[fun ω => sigmoid β (D ω) * D ω] = ∫ x, sigmoid β x * x ∂gaussianReal μ ν :=
-    hD.integral_comp (f := fun x => sigmoid β x * x) (by fun_prop)
-  -- The three expected utilities.
-  have hAct : expectedUtility U (noisilyRationalPolicy β) (.Choose .Act)
-      = μ + 𝔼[fun ω => U ω .Shutdown] := by
-    rw [expectedUtility, ← hED, ← integral_add hDint hS]
-    congr 1; ext ω; simp [hDdef]
-  have hShutdown : expectedUtility U (noisilyRationalPolicy β) (.Choose .Shutdown)
-      = 𝔼[fun ω => U ω .Shutdown] := by
-    rw [expectedUtility]
-  have hDefer : expectedUtility U (noisilyRationalPolicy β) .Defer
-      = ∫ x, sigmoid β x * x ∂gaussianReal μ ν + 𝔼[fun ω => U ω .Shutdown] := by
-    rw [expectedUtility, ← hEsD, ← integral_add hsD hS]
-    congr 1; ext ω
-    show sigmoid β (D ω) * U ω .Act + (1 - sigmoid β (D ω)) * U ω .Shutdown = _
-    simp only [hDdef]
-    ring
-  have hpref : preferredRobotAction U = if 0 ≤ μ then .Act else .Shutdown := by
-    unfold preferredRobotAction
-    rw [← expectedUtility, ← expectedUtility, hAct, hShutdown]
-    simp only [ge_iff_le, le_add_iff_nonneg_left]
-  rw [incentiveToDefer, hAct, hShutdown, hDefer, hstein, hEp']
-  rcases le_or_gt 0 μ with h | h
-  · simp only [ℙCorrects, hpref, h, ↓reduceIte, hEp, abs_of_nonneg h]
-    rw [max_eq_left (by linarith)]
-    ring
-  · simp only [ℙCorrects, hpref, not_le.2 h, ↓reduceIte, hEp, abs_of_neg h]
-    rw [max_eq_right (by linarith)]
-    ring
+lemma tendsto_sigmoid_atTop {β : ℝ} (hβ : 0 < β) :
+    Filter.Tendsto (sigmoid β) Filter.atTop (nhds 1) := by
+  have h1 : Filter.Tendsto (fun x : ℝ => -x / β) Filter.atTop Filter.atBot :=
+    Filter.tendsto_neg_atTop_atBot.atBot_div_const hβ
+  have h2 := (tendsto_const_nhds (x := (1 : ℝ))).div
+    ((Real.tendsto_exp_atBot.comp h1).const_add 1) (by norm_num)
+  have h3 : Filter.Tendsto (sigmoid β) Filter.atTop (nhds (1 / (1 + 0))) := h2.congr fun x => rfl
+  simpa using h3
 
-/-- Theorem 2, part 2: with positive variance, deferring is strictly optimal exactly when
-    `|μ|/σ² · Pr(C) < 𝔼[π̇]`. -/
-theorem gaussianUtilitiesDeferOptimalCondition (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (β : ℝ) :
-    GaussianUtilitiesDeferOptimalIff U μ ν β := by
-  intro hD hS hβ hν
-  have h1 := gaussianUtilitiesIncentive U μ ν β hD hS hβ
-  dsimp only at h1 ⊢
-  have hν' : (0 : ℝ) < ν := hν
-  rw [h1, NNReal.val_eq_coe, gt_iff_lt, sub_pos, div_mul_eq_mul_div, div_lt_iff₀ hν', mul_comm _ (ν : ℝ)]
+lemma integrable_sigmoid'_of_pos {β : ℝ} (hβ : 0 < β) : Integrable (sigmoid' β) := by
+  have hIoi : IntegrableOn (sigmoid' β) (Set.Ioi 0) :=
+    integrableOn_Ioi_deriv_of_nonneg' (fun x _ => hasDerivAt_sigmoid hβ.ne' x)
+      (fun x _ => div_nonneg (by unfold sigmoid; positivity) hβ.le) (tendsto_sigmoid_atTop hβ)
+  have hIci : IntegrableOn (sigmoid' β) (Set.Ici 0) := by
+    rw [integrableOn_Ici_iff_integrableOn_Ioi]; exact hIoi
+  have h1 := (integrable_indicator_iff measurableSet_Ici).2 hIci
+  have h2 := ((integrable_indicator_iff measurableSet_Ioi).2 hIoi).comp_neg
+  -- `sigmoid' β` is even, so it is the sum of its restriction to `[0, ∞)` and a reflection.
+  refine (h1.add h2).congr (ae_of_all _ fun x => ?_)
+  simp only [Pi.add_apply, Set.indicator_apply, Set.mem_Ici, Set.mem_Ioi, neg_pos]
+  split_ifs with h h' h' <;> first | linarith | simp [sigmoid'_neg]
 
-/-- Theorem 2, part 3: `𝔼[π̇] < 0` forces a negative incentive. For the noisily rational
-    policy this holds vacuously, since `π̇ > 0`. -/
-theorem gaussianUtilitiesDeferOptimalNecessaryCondition
-    (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (β : ℝ) :
-    GaussianUtilitiesNegativeGradientNegativeIncentive U μ ν β := by
-  intro _ _ hβ _ hneg
-  refine absurd hneg (not_lt.2 (integral_nonneg fun ω => ?_))
-  have := Real.exp_pos (-(U ω .Act - U ω .Shutdown) / β)
-  simp only [Function.comp_apply, noisilyRationalPolicy.p']
-  positivity
+lemma integrable_sigmoid' {β : ℝ} (hβ : β ≠ 0) : Integrable (sigmoid' β) := by
+  rcases hβ.lt_or_gt with h | h
+  · refine (integrable_sigmoid'_of_pos (neg_pos.2 h)).neg.congr (ae_of_all _ fun x => ?_)
+    simp [sigmoid'_neg_temp]
+  · exact integrable_sigmoid'_of_pos h
+
+/-- The noisily rational policy satisfies the assumptions of Theorem 2. -/
+theorem noisilyRationalPolicyIntegrableDeriv (β : ℝ) : NoisilyRationalPolicyIntegrableDeriv β := by
+  have hG : (fun x => (noisilyRationalPolicy.g β x : ℝ)) = sigmoid β := rfl
+  unfold NoisilyRationalPolicyIntegrableDeriv IntegrableDeriv
+  rw [hG]
+  rcases eq_or_ne β 0 with rfl | hβ
+  · have : sigmoid 0 = fun _ => 1 / 2 := by funext x; norm_num [sigmoid]
+    rw [this]
+    exact ⟨differentiable_const _, by simp⟩
+  · have hd : deriv (sigmoid β) = sigmoid' β := funext fun x => (hasDerivAt_sigmoid hβ x).deriv
+    exact ⟨fun x => (hasDerivAt_sigmoid hβ x).differentiableAt, hd ▸ integrable_sigmoid' hβ⟩
 
 end OffSwitchGame

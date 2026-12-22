@@ -94,7 +94,7 @@ def CertainRobotZeroIffRational : Prop :=
     and each utility follows an integrable distribution. -/
 def gaussianUtilities (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) : Prop :=
   HasLaw (λ ω => U ω .Act - U ω .Shutdown) (gaussianReal μ ν)
-  ∧ Integrable (U . .Shutdown)
+  ∧ Integrable (U · .Shutdown)
 
 /-- The action preferred by the robot, given its belief about the utilities. -/
 def preferredRobotAction (U : Ω → Utilities) : Action :=
@@ -120,7 +120,7 @@ def IntegrableDeriv (f : ℝ → ℝ) : Prop :=
 
 /-- Theorem 2, part 1 -/
 def GaussianUtilitiesIncentiveDecomposition
-  (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (g : ℝ → unitInterval) :=
+  (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (g : ℝ → unitInterval) : Prop :=
     gaussianUtilities U μ ν →
     IntegrableDeriv (g ·) →
     let π := differencePolicy g
@@ -129,7 +129,7 @@ def GaussianUtilitiesIncentiveDecomposition
 
 /-- Theorem 2, part 2 -/
 def GaussianUtilitiesDeferOptimalIff
-  (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (g : ℝ → unitInterval) :=
+  (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (g : ℝ → unitInterval) : Prop :=
     gaussianUtilities U μ ν →
     ν > 0 →
     IntegrableDeriv (g ·) →
@@ -139,7 +139,7 @@ def GaussianUtilitiesDeferOptimalIff
 
 /-- Theorem 2, part 3 -/
 def GaussianUtilitiesNegativeGradientNegativeIncentive
-  (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (g : ℝ → unitInterval) :=
+  (U : Ω → Utilities) (μ : ℝ) (ν : NNReal) (g : ℝ → unitInterval) : Prop :=
     gaussianUtilities U μ ν →
     ν > 0 →
     IntegrableDeriv (g ·) →

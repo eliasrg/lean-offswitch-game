@@ -1,6 +1,6 @@
 # Lean formalisation of the Off-Switch Game
 
-A Lean formalisation of the main theorems in [Hadfield-Menell, Dylan, Anca Dragan, Pieter Abbeel, and Stuart Russell. 2017. ‘The Off-Switch Game’](https://doi.org/10.48550/arXiv.1611.08219). The theorem statements (`Statements.lean`) are manually written and checked, but the proofs (`Proofs.lean`) are written by Claude Code.
+A Lean formalisation of the main theorems in [Hadfield-Menell, Dylan, Anca Dragan, Pieter Abbeel, and Stuart Russell. 2017. ‘The Off-Switch Game’](https://doi.org/10.48550/arXiv.1611.08219). The theorem statements (`Statements.lean`) are manually written and checked, but the proofs (`Proofs.lean`) are written by Claude Code (Opus 5.5).
 
 This is a small exercise in agent-assisted formal verification of mathematical results relevant for AI safety. Some reflections:
 
